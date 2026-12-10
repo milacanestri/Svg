@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SVP">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>SVP</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,Helvetica,Arial,sans-serif}
+body{background:#0f1115;color:#fff;padding:env(safe-area-inset-top) 16px 90px}
+h1{font-size:28px;margin:18px 0 4px}
+.sub{color:#8b93a1;margin-bottom:16px}
+.card{background:#1a1d24;border-radius:16px;padding:16px;margin-bottom:14px}
+.card h2{font-size:17px;margin-bottom:10px}
+input,select{width:100%;padding:12px;margin-bottom:8px;border-radius:10px;border:none;background:#262a33;color:#fff;font-size:16px}
+button{width:100%;padding:13px;border:none;border-radius:10px;background:#fc4c02;color:#fff;font-size:16px;font-weight:600}
+.item{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #262a33;font-size:15px}
+.item small{color:#8b93a1}
+.del{color:#ff5d5d;background:none;width:auto;padding:0 6px;font-size:18px}
+.big{font-size:32px;font-weight:700;color:#fc4c02}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1a1d24;padding:8px 0 calc(8px + env(safe-area-inset-bottom))}
+nav button{background:none;color:#8b93a1;font-size:13px;border-radius:0}
+nav button.on{color:#fc4c02}
+.tab{display:none}.tab.on{display:block}
+</style>
+</head>
+<body>
+<h1>SVP</h1>
+<p class="sub" id="datum"></p>
+
+<div class="tab on" id="t-home">
+  <div class="card"><h2>Deze week gelopen</h2><div class="big" id="weekkm">0 km</div></div>
+  <div class="card"><h2>Calorieën vandaag</h2><div class="big" id="kcalvandaag">0 kcal</div></div>
+  <div class="card"><h2>Laatste gewicht</h2><div class="big" id="laatstegewicht">-</div></div>
+</div>
+
+<div class="tab" id="t-training">
+  <div class="card"><h2>Training loggen</h2>
+    <select id="tsoort"><option>Hardlopen</option><option>Fietsen</option><option>Krachttraining</option><option>Zwemmen</option><option>Anders</option></select>
+    <input id="tkm" type="number" step="0.1" placeholder="Afstand in km">
+    <input id="tmin" type="number" placeholder="Duur in minuten">
+    <button onclick="voegToe('training')">Opslaan</button></div>
+  <div class="card" id="lijst-training"></div>
+</div>
+
+<div class="tab" id="t-voeding">
+  <div class="card"><h2>Maaltijd loggen</h2>
+    <input id="vnaam" placeholder="Wat heb je gegeten?">
+    <input id="vkcal" type="number" placeholder="Calorieën">
+    <button onclick="voegToe('voeding')">Opslaan</button></div>
+  <div class="card" id="lijst-voeding"></div>
+</div>
+
+<div class="tab" id="t-gezondheid">
+  <div class="card"><h2>Gezondheid loggen</h2>
+    <input id="ggewicht" type="number" step="0.1" placeholder="Gewicht in kg">
+    <input id="grust" type="number" placeholder="Rusthartslag">
+    <input id="gslaap" type="number" step="0.5" placeholder="Uren geslapen">
+    <button onclick="voegToe('gezondheid')">Opslaan</button></div>
+  <div class="card" id="lijst-gezondheid"></div>
+</div>
+
+<nav>
+  <button class="on" onclick="tab('home',this)">Home</button>
+  <button onclick="tab('training',this)">Training</button>
+  <button onclick="tab('voeding',this)">Voeding</button>
+  <button onclick="tab('gezondheid',this)">Gezondheid</button>
+</nav>
+
+<script>
+let data=JSON.parse(localStorage.getItem('svp')||'{"training":[],"voeding":[],"gezondheid":[]}');
+const opslaan=()=>localStorage.setItem('svp',JSON.stringify(data));
+const vandaag=()=>new Date().toISOString().slice(0,10);
+document.getElementById('datum').textContent=new Date().toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'});
+
+function tab(naam,knop){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  document.getElementById('t-'+naam).classList.add('on');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('on'));
+  knop.classList.add('on');
+}
+
+function voegToe(soort){
+  const d=vandaag();
+  if(soort==='training'){
+    const km=parseFloat(tkm.value)||0,min=parseInt(tmin.value)||0;
+    if(!km&&!min)return;
+    data.training.push({d,soort:tsoort.value,km,min});tkm.value='';tmin.value='';
+  }
+  if(soort==='voeding'){
+    if(!vnaam.value)return;
+    data.voeding.push({d,naam:vnaam.value,kcal:parseInt(vkcal.value)||0});vnaam.value='';vkcal.value='';
+  }
+  if(soort==='gezondheid'){
+    if(!ggewicht.value&&!grust.value&&!gslaap.value)return;
+    data.gezondheid.push({d,kg:ggewicht.value,rust:grust.value,slaap:gslaap.value});ggewicht.value='';grust.value='';gslaap.value='';
+  }
+  opslaan();teken();
+}
+
+function verwijder(soort,i){data[soort].splice(i,1);opslaan();teken();}
+
+function rij(soort,i,titel,klein){
+  return `<div class="item"><div>${titel}<br><small>${klein}</small></div><button class="del" onclick="verwijder('${soort}',${i})">×</button></div>`;
+}
+
+function teken(){
+  lijstTraining();
+  document.getElementById('lijst-voeding').innerHTML='<h2>Gelogd</h2>'+data.voeding.map((x,i)=>rij('voeding',i,x.naam,x.d+' · '+x.kcal+' kcal')).reverse().join('');
+  document.getElementById('lijst-gezondheid').innerHTML='<h2>Gelogd</h2>'+data.gezondheid.map((x,i)=>rij('gezondheid',i,(x.kg?x.kg+' kg ':'')+(x.rust?'· '+x.rust+' bpm ':'')+(x.slaap?'· '+x.slaap+' u slaap':''),x.d)).reverse().join('');
+  const nu=new Date(),zeven=new Date(nu-7*864e5).toISOString().slice(0,10);
+  const wk=data.training.filter(t=>t.d>=zeven).reduce((a,t)=>a+t.km,0);
+  document.getElementById('weekkm').textContent=wk.toFixed(1)+' km';
+  const kc=data.voeding.filter(v=>v.d===vandaag()).reduce((a,v)=>a+v.kcal,0);
+  document.getElementById('kcalvandaag').textContent=kc+' kcal';
+  const g=[...data.gezondheid].reverse().find(x=>x.kg);
+  document.getElementById('laatstegewicht').textContent=g?g.kg+' kg':'-';
+}
+
+function lijstTraining(){
+  document.getElementById('lijst-training').innerHTML='<h2>Gelogd</h2>'+data.training.map((x,i)=>rij('training',i,x.soort+(x.km?' · '+x.km+' km':''),x.d+(x.min?' · '+x.min+' min':''))).reverse().join('');
+}
+
+teken();
+</script>
+</body>
+</html>
