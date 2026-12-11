@@ -7,6 +7,7 @@
 <title>SVG</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:'Avenir Next',-apple-system,sans-serif}
 body{background:linear-gradient(#fde4ee,#fff) fixed;color:#3d1a2b;padding:calc(env(safe-area-inset-top) + 12px) 16px 40px}
@@ -18,7 +19,7 @@ button{border:0;border-radius:30px;padding:11px 15px;margin:3px;background:#fff;
 .on,.main{background:#b8165a;color:#fff}.main{width:100%}
 input,select{width:100%;padding:12px;margin:4px 0;border:0;border-radius:12px;background:#fff;color:#3d1a2b;font-size:16px}
 .big{font-size:42px;font-weight:800;color:#b8165a}
-#map{height:280px;border-radius:12px;margin:8px 0}
+#map{height:360px;border-radius:12px;margin:8px 0}
 .vol{position:fixed;inset:0;z-index:2000;background:#fde4ee;overflow:auto;padding:70px 22px}
 #menu{right:25%;box-shadow:6px 0 30px #0004}#menu button{display:block;width:100%;text-align:left;margin-bottom:8px}
 #start{padding:0;scroll-snap-type:y mandatory}
@@ -52,20 +53,41 @@ const vakken=['Groente en fruit','Brood, graan, aardappel','Zuivel, vis, vlees, 
 function schijf(d){const l=van('eten',d).filter(e=>e.vak);return l.length?Math.round(l.filter(e=>e.vak!==vakken[5]).length/l.length*100):0}
 function cirkel(){const l=van('eten'),k=['#2e9e5b','#b97a22','#c2185b','#e6b800','#2477c9'],heb=i=>l.some(e=>e.vak===vakken[i]);
 return `<div style="width:230px;height:230px;border-radius:50%;margin:10px auto;display:grid;place-items:center;font-size:36px;font-weight:800;background:radial-gradient(closest-side,#fff 52%,transparent 53%),conic-gradient(${k.map((c,i)=>`${heb(i)?c:'#fff'} ${i*20}% ${i*20+19}%,#b8165a ${i*20+19}% ${i*20+20}%`).join()})">${schijf()}%</div>`+k.map((c,i)=>`<p><span style="color:${c}">●</span> ${vakken[i]} ${heb(i)?'✓':''}</p>`).join('')}
-const plan=()=>({0:'😴 Rustdag',2:'⚽ Training 20:00',4:'⚽ Training 20:00',6:'🏆 Wedstrijd'})[new Date().getDay()]||'🏃 Vrij of hardlopen';
-
+data.events=data.events||[];data.weg=data.weg||{};
+const kleuren={Voetbal:'#2e9e5b',Wedstrijd:'#e8871e',Hardlopen:'#b8165a',School:'#2477c9',Werk:'#7a52c7',Stage:'#008b8b',Anders:'#777'};
+function items(d){const w=new Date(d+'T12:00').getDay(),l=[];
+if(w===2||w===4)l.push({id:'v'+d,d,titel:'Training',van:'20:00',soort:'Voetbal'});
+if(w===6)l.push({id:'w'+d,d,titel:'Wedstrijd',van:'',soort:'Wedstrijd'});
+return l.filter(e=>!data.weg[e.id]).concat(data.events.filter(e=>e.d===d||(e.elke&&e.d<d&&new Date(e.d+'T12:00').getDay()===w&&!data.weg[e.id+d]))).sort((x,y)=>(x.van||'').localeCompare(y.van||''))}
+const plan=()=>items(nu()).map(e=>veilig(e.titel)+' '+(e.van||'')).join(', ')||(new Date().getDay()===0?'😴 Rustdag':'Niets gepland');
+let maand=new Date(new Date().getFullYear(),new Date().getMonth(),1,12),gekozen=nu(),bewerk=null;
+function blader(n){maand.setMonth(maand.getMonth()+n);gekozen=dag(maand);bewerk=null;toon('Agenda')}
+function agenda(){const leeg=(maand.getDay()+6)%7,n=new Date(maand.getFullYear(),maand.getMonth()+1,0).getDate(),e=bewerk||{};
+let g=['M','D','W','D','V','Z','Z'].map(x=>`<small>${x}</small>`).join('')+'<span></span>'.repeat(leeg);
+for(let i=1;i<=n;i++){const d=dag(maand).slice(0,8)+String(i).padStart(2,'0');g+=`<div onclick="gekozen='${d}';bewerk=null;toon('Agenda')" style="padding:4px 0;min-height:46px"><span style="display:inline-block;width:30px;line-height:30px;border-radius:50%;${d===gekozen?'background:#b8165a;color:#fff':d===nu()?'color:#b8165a;font-weight:800':''}">${i}</span><br>${items(d).slice(0,3).map(x=>`<span style="color:${kleuren[x.soort]};font-size:10px">●</span>`).join('')}</div>`}
+return `<div class="card" style="background:#fff"><button onclick="blader(-1)">‹</button><b>${maand.toLocaleDateString('nl-NL',{month:'long',year:'numeric'})}</b><button onclick="blader(1)">›</button><div style="display:grid;grid-template-columns:repeat(7,1fr);text-align:center">${g}</div></div>
+<div class="card"><h2>${new Date(gekozen+'T12:00').toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'})}</h2>${items(gekozen).map(x=>`<div style="border-left:5px solid ${kleuren[x.soort]};padding-left:8px;margin:8px 0"><b>${veilig(x.titel)}</b> ${x.van||''}${x.tot?' - '+x.tot:''} <small>${veilig(x.plek)}</small><br><button onclick="wijzig('${x.id}')">Wijzig</button><button onclick="wis('${x.id}')">Verwijder</button></div>`).join('')||'Niets gepland'}</div>
+<div class="card" id="vorm"><h2>${bewerk?'Wijzigen':'Nieuwe afspraak'}</h2><input id="at" placeholder="Titel" value="${veilig(e.titel)}"><input id="ad" type="date" value="${gekozen}"><small>Van en tot</small><input id="av" type="time" value="${e.van||''}"><input id="az" type="time" value="${e.tot||''}"><input id="ap" placeholder="Locatie" value="${veilig(e.plek)}"><select id="as">${Object.keys(kleuren).map(k=>`<option ${k===e.soort?'selected':''}>${k}</option>`).join('')}</select><select id="ah"><option value="">Eenmalig</option><option value="1" ${e.elke?'selected':''}>Elke week</option></select><button class="main" onclick="zet()">Bewaar</button></div>`}
+function wijzig(id){bewerk=items(gekozen).find(x=>String(x.id)===id);toon('Agenda');vorm.scrollIntoView()}
+function wis(id){const x=items(gekozen).find(v=>String(v.id)===id);if(!confirm('Verwijderen?'))return;
+if(x.elke&&!confirm('Hele reeks verwijderen? Annuleren = alleen deze dag')){data.weg[x.id+gekozen]=1}else if(/^[vw]/.test(id))data.weg[id]=1;else data.events=data.events.filter(v=>v!==x);bewaar();toon('Agenda')}
+function zet(){if(!$('at').value)return alert('Vul een titel in');const n={id:'e'+Date.now(),titel:$('at').value,d:$('ad').value||gekozen,van:$('av').value,tot:$('az').value,plek:$('ap').value,soort:$('as').value,elke:!!$('ah').value};
+if(bewerk){if(/^[vw]/.test(bewerk.id))data.weg[bewerk.id]=1;else{if(bewerk.elke&&n.elke&&n.d===gekozen)n.d=bewerk.d;data.events=data.events.filter(v=>v!==bewerk)}}
+data.events.push(n);bewerk=null;gekozen=$('ad').value||gekozen;maand=new Date(gekozen.slice(0,8)+'01T12:00');bewaar();toon('Agenda')}
 const paginas={
 Home:()=>{const s=van('stappen').pop(),c=van('check-in').pop();return `<div class="card"><h2>Vandaag: ${plan()}</h2>Slaap: <b>${c&&c['Uren slaap']||'-'} uur</b><br>Water: <b>${van('water').length} van 6 glazen</b><br>Schijf van Vijf: <b>${schijf()}%</b><br>Halve marathon: <b>nog ${Math.max(0,Math.round((new Date('2027-04-11')-new Date(nu()))/864e5))} dagen</b><br><button onclick="add('water',{n:1})">+ glas water</button></div>
 <div class="card"><h2>Stappen</h2><div class="big">${s?s.n:0} / 10000</div>${veld('st','Neem over van je Watch')}<button class="main" onclick="if($('st').value)add('stappen',{n:+$('st').value})">Opslaan</button></div>`},
 Eten:()=>`<div class="card"><h2>Schijf van Vijf vandaag</h2>${cirkel()}<small>Deel van wat je invulde dat in de Schijf valt (geteld per product)</small></div>
-<div class="card">${keuze('moment',['Ontbijt','Tussendoor','Middageten','Avondeten'])}${veld('naam','Wat heb je gegeten of gedronken?','text')}${keuze('vak',vakken)}${veld('hoeveel','Gram of porties','text')}<button class="main" onclick="if($('naam').value&&kies.vak)opslaan('eten',['naam','hoeveel']);else alert('Vul de naam in en kies een vak')">Opslaan</button></div>
-<div class="card"><h2>Vandaag gegeten</h2>${van('eten').map(e=>`<p>${veilig(e.moment||e.Maaltijd)}: <b>${veilig(e.naam)}</b> ${veilig(e.hoeveel)}<br><small>${veilig(e.vak)}</small></p>`).join('')||'Nog niets'}</div>`,
+<div class="card">${keuze('moment',['Ontbijt','Tussendoor','Middageten','Avondeten'])}<button class="main" onclick="scan()">📷 Scan barcode</button><div id="scanner"></div><p id="scaninfo"></p>${veld('naam','Wat heb je gegeten of gedronken?','text')}${keuze('vak',vakken)}${veld('hoeveel','Gram of porties','text')}<small>Foto van je eten (mag)</small><input id="ef" type="file" accept="image/*"><button class="main" onclick="bewaarEten()">Opslaan</button></div>
+<div class="card"><h2>Vandaag gegeten</h2>${van('eten').map(e=>`<p>${veilig(e.moment||e.Maaltijd)}: <b>${veilig(e.naam)}</b> ${veilig(e.hoeveel)}<br><small>${veilig(e.vak)}</small>${e.foto?`<br><img src="${e.foto}" width="90">`:''}</p>`).join('')||'Nog niets'}</div>`,
 Sport:()=>`<div class="card">${keuze('sport',['Hardlopen','Padel','Pilates','Yoga','Tennis','Kracht','Fietsen','Wandelen'])}${veld('km','Kilometers')}${veld('min','Minuten')}${veld('hartslag','Hartslag')}${keuze('Pijntjes',['Geen','Knie','Scheen','Voet','Enkel','Kuit','Hamstring','Lies','Heup','Rug'],1)}<button class="main" onclick="opslaan('training',['km','min','hartslag'])">Training opslaan</button></div>`,
 Voetbal:()=>{const l=data.log.filter(e=>e.type==='voetbal'),som=k=>l.reduce((a,e)=>a+(+e[k]||0),0);return `<div class="card"><h2>Nummer 21</h2>Trainingen: <b>${l.filter(e=>e.soort==='Training').length}</b><br>Wedstrijden: <b>${l.filter(e=>e.soort==='Wedstrijd').length}</b><br>Goals: <b>${som('goals')}</b><br>Assists: <b>${som('assists')}</b></div>
 <div class="card">${keuze('soort',['Training','Wedstrijd'])}${keuze('positie',['Keeper','Verdediger','Middenveld','Aanval'])}${veld('tegen','Tegenstander','text')}${veld('goals','Mijn goals')}${veld('assists','Assists')}${veld('uitslag','Uitslag, bijv. 3-1','text')}${veld('cijfer','Mijn cijfer')}<button class="main" onclick="opslaan('voetbal',['tegen','goals','assists','uitslag','cijfer'])">Opslaan</button></div>`+l.slice().reverse().map(e=>`<div class="card">${e.d} ${veilig(e.soort)} ${veilig(e.tegen)} ${veilig(e.uitslag)}</div>`).join('')},
-Agenda:()=>[...Array(14)].map((_,i)=>{const d=new Date(Date.now()+i*864e5),w=d.getDay();return `<div class="card"><b>${d.toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'})}</b><br>${{0:'😴 Rustdag',2:'⚽ Training 20:00',4:'⚽ Training 20:00',6:'🏆 Wedstrijd'}[w]||'Vrij'}</div>`}).join(''),
+Agenda:()=>agenda(),
 Grafieken:()=>`<div class="card">${['Dag','Week','Maand'].map(p=>`<button class="${per===p?'on':''}" onclick="per='${p}';toon('Grafieken')">${p}</button>`).join('')}</div>`+['Stappen','Slaap','Water','Kilometers','Schijf van Vijf %'].map(grafiek).join(''),
-'Halve marathon':()=>[8,9,10,11,9,12,13,11,14,15,12,16,18,14,10,21.1].map((k,i)=>{const a=dag(new Date(2026,11,21+i*7,12)),z=dag(new Date(2026,11,27+i*7,12)),r=data.log.filter(e=>e.type==='training'&&e.sport==='Hardlopen'&&e.d>=a&&e.d<=z);return `<details><summary>Week ${i+1}: ${k} km ${data.vink[i]?'✅':''}</summary><small>Vanaf ${a}. Rustig tempo, pijn is stoppen.</small><br>${r.map(e=>`${e.d}: ${e.km||0} km in ${e.min||0} min`).join('<br>')||'Nog niet gelopen'}<br><button onclick="data.vink[${i}]=!data.vink[${i}];bewaar();toon(nuOp)">Klaar</button></details>`}).join(''),
+'Halve marathon':()=>[7,8,9,10,11,9,12,13,11,14,15,12,16,18,14,10,21.1].map((k,i)=>{const start=new Date(2026,11,14+i*7,12),eind=new Date(2026,11,20+i*7,12),a=dag(start),z=dag(eind),kort=d=>d.toLocaleDateString('nl-NL',{day:'numeric',month:'short'});
+const r=data.log.map((e,j)=>({...e,j})).filter(e=>e.type==='training'&&e.sport==='Hardlopen'&&e.d>=a&&e.d<=z),tot=r.reduce((s,e)=>s+(+e.km||0),0);
+return `<details ${nu()>=a&&nu()<=z?'open':''}><summary>Week ${i+1}: ${kort(start)} t/m ${kort(eind)} ${data.vink[a]?'✅':''}</summary><p>${i===16?'Halve marathon op 11 april: 21,1 km':'Doel lange loop: '+k+' km'}<br>Gelopen: <b>${tot.toFixed(1)} km</b></p>${r.map(e=>`<p>🏃‍♀️ ${e.d} om ${e.tijd}: <b>${+e.km||0} km</b> in ${+e.min||0} min ${e.route&&e.route.length>1?`<button onclick="bekijk(${e.j})">Bekijk rondje</button>`:''}</p>`).join('')||'<p>Nog niet gelopen</p>'}<small>Een keer missen is niet erg, haal het niet dubbel in. Pijn? Stop.</small><br><button onclick="data.vink['${a}']=!data.vink['${a}'];bewaar();toon(nuOp)">Week klaar</button></details>`}).join(''),
 BMI:()=>`<div class="card"><h2>BMI uitrekenen</h2>${veld('bl','Lengte in cm')}${veld('bg','Gewicht in kg')}<button class="main" onclick="const l=$('bl').value/100,g=+$('bg').value;$('bu').textContent=l&&g?(g/l/l).toFixed(1):'Vul beide in'">Bereken</button><div class="big" id="bu"></div><small>Voor volwassenen geldt 18,5 tot 25 als gezond gewicht. Ben je jonger dan 18, dan gelden andere grenzen. BMI ziet geen verschil tussen spieren en vet, dus bij sporters zegt het maar weinig.</small></div>`,
 Profiel:()=>`<div class="card">${['Naam','Leeftijd','Lengte','Club','Rugnummer','Doelen'].map(k=>`<small>${k}</small><input value="${veilig(data.profiel[k])}" onchange="data.profiel['${k}']=this.value;bewaar()">`).join('')}</div>`};
 
@@ -77,24 +99,46 @@ const w=ds.map(d=>{if(naam==='Stappen')return van('stappen',d).pop()?.n;if(naam=
 const som=w.reduce((a,b)=>a+b,0);return[dag(t).slice(5),/Slaap|Schijf/.test(naam)?(w.length?som/w.length:0):som]});
 const max=Math.max(1,...p.map(x=>x[1]));return `<div class="card"><h2>${naam}</h2><div class="staven">${p.map(([l,v])=>`<div>${Math.round(v*10)/10}<i style="height:${v/max*85+2}px"></i>${l}</div>`).join('')}</div></div>`}
 
-let nuOp='Home';
-function toon(n){nuOp=n;titel.textContent=n==='Home'?'Goedemorgen, Mila':n;pagina.innerHTML=paginas[n]();loop.hidden=n!=='Sport';if(n==='Sport')maakKaart()}
+let nuOp='Home',camera=null;
+function stopScan(){if(camera){const c=camera;camera=null;try{c.stop().then(()=>c.clear()).catch(()=>{})}catch(e){}}}
+function scan(){if(camera)return stopScan();if(!window.Html5Qrcode){scaninfo.textContent='Scanner laadt niet, typ de naam zelf';return}
+camera=new Html5Qrcode('scanner');scaninfo.textContent='Richt op de barcode';
+camera.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:140}},code=>{stopScan();zoekCode(code)}).catch(()=>{camera=null;scaninfo.textContent='Geef toestemming voor de camera'})}
+function zoekCode(code){scaninfo.textContent='Product zoeken...';fetch('https://world.openfoodfacts.org/api/v2/product/'+code+'.json').then(r=>r.json()).then(j=>{const p=j.product;if(!p||!p.product_name){scaninfo.textContent='Niet gevonden, typ de naam zelf';return}$('naam').value=p.product_name+(p.brands?' ('+p.brands.split(',')[0]+')':'');scaninfo.textContent='Gevonden! Kies nu het vak en tik op Opslaan'}).catch(()=>scaninfo.textContent='Zoeken lukt nu niet')}
+function toon(n){stopScan();nuOp=n;titel.textContent=n==='Home'?'Goedemorgen, Mila':n;pagina.innerHTML=paginas[n]();loop.hidden=n!=='Sport';if(n==='Sport')maakKaart()}
+function verklein(f,klaar){const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=220;c.height=220*i.height/i.width;c.getContext('2d').drawImage(i,0,0,c.width,c.height);klaar(c.toDataURL('image/jpeg',.6))};i.src=URL.createObjectURL(f)}
+function bewaarEten(){if(!$('naam').value||!kies.vak)return alert('Vul de naam in en kies een vak');const f=$('ef').files[0];if(!f)return opslaan('eten',['naam','hoeveel']);verklein(f,foto=>{kies.foto=foto;opslaan('eten',['naam','hoeveel'])})}
+const profielOud=paginas.Profiel;
+paginas.Profiel=()=>`<div class="card">${data.profiel.foto?`<img src="${data.profiel.foto}" style="width:120px;height:120px;border-radius:50%;object-fit:cover;display:block;margin:auto">`:''}<small>Profielfoto</small><input type="file" accept="image/*" onchange="verklein(this.files[0],f=>{data.profiel.foto=f;bewaar();toon('Profiel')})"></div>`+profielOud();
+data.schoen=data.schoen||{vanaf:'',extra:0};data.tas=data.tas||{};data.starttijd=data.starttijd||'10:00';
+function aftellen(){const e=$('klok');if(!e)return;let s=Math.max(0,Math.floor((new Date('2027-04-11T'+data.starttijd)-Date.now())/1000));e.textContent=`${Math.floor(s/86400)}d ${Math.floor(s%86400/3600)}u ${Math.floor(s%3600/60)}m ${s%60}s`}
+setInterval(aftellen,1000);
+const halveOud=paginas['Halve marathon'];
+paginas['Halve marathon']=()=>{const km=data.schoen.extra+data.log.filter(e=>e.type==='training'&&e.sport==='Hardlopen'&&e.d>=data.schoen.vanaf).reduce((a,e)=>a+(+e.km||0),0);setTimeout(aftellen);
+return `<div class="card"><h2>Aftellen tot de start</h2><div class="big" id="klok" style="font-size:32px"></div><small>Starttijd op 11 april</small><input type="time" value="${data.starttijd}" onchange="data.starttijd=this.value||'10:00';bewaar();aftellen()"></div>`+halveOud()+
+`<div class="card"><h2>Loopschoenen</h2><div class="big">${km.toFixed(1)} km</div><small>Al gelopen op dit paar vóór de app</small><input type="number" value="${data.schoen.extra}" onchange="data.schoen.extra=+this.value;bewaar();toon(nuOp)"><button onclick="if(confirm('Nieuw paar schoenen?')){data.schoen={vanaf:nu(),extra:0};bewaar();toon(nuOp)}">Nieuw paar</button></div>
+<div class="card"><h2>Checklist 11 april</h2>${['Startnummer','Schoenen','Gels','Ontbijt'].map(t=>`<button class="${data.tas[t]?'on':''}" onclick="data.tas['${t}']=!data.tas['${t}'];bewaar();toon(nuOp)">${t}</button>`).join('')}</div>`};
+paginas.Reservekopie=()=>`<div class="card"><h2>Reservekopie</h2><button class="main" onclick="navigator.clipboard.writeText(JSON.stringify(data)).then(()=>alert('Gekopieerd. Plak dit in een notitie.'))">Kopieer alles</button><p>Terugzetten: plak je kopie hieronder.</p><input id="terug" placeholder="Plak hier"><button class="main" onclick="try{const n=JSON.parse($('terug').value);if(!Array.isArray(n.log))throw 0;if(confirm('Huidige gegevens vervangen?')){localStorage.setItem('svp',JSON.stringify(n));location.reload()}}catch(e){alert('Dit is geen goede reservekopie')}">Zet terug</button></div>`;
 menu.innerHTML=['Profiel',...Object.keys(paginas).filter(n=>n!=='Profiel')].map(n=>`<button onclick="menu.hidden=true;toon('${n}');scrollTo(0,0)">${n}</button>`).join('')+`<button onclick="window.open('https://claude.ai/new')">Vraag het AI</button><button class="main" onclick="menu.hidden=true">Sluiten</button>`;
 
 let stip,kaart,laag,gps=null,punten=[],km=0,begin;
-function maakKaart(){if(!window.L)return;if(!kaart){kaart=L.map('map').setView([52.1,5.3],7);L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap © CARTO'}).addTo(kaart);laag=L.layerGroup().addTo(kaart);navigator.geolocation.getCurrentPosition(p=>{const h=[p.coords.latitude,p.coords.longitude];kaart.setView(h,17);stip=L.circleMarker(h,{radius:9,color:'#fff',fillColor:'#2477c9',fillOpacity:1}).addTo(kaart);gpsinfo.textContent='Je locatie is gevonden'},()=>gpsinfo.textContent='Geen locatie. Zet locatie aan voor Safari bij Instellingen')}setTimeout(()=>kaart.invalidateSize(),100)}
+function maakKaart(){if(!window.L)return;if(!kaart){kaart=L.map('map').setView([52.1,5.3],7);const esri=n=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/'+n+'/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri',maxZoom:19});const straat=esri('World_Street_Map').addTo(kaart);L.control.layers({'Straat':straat,'Satelliet':esri('World_Imagery'),'Rustig':L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap © CARTO'})}).addTo(kaart);laag=L.layerGroup().addTo(kaart);navigator.geolocation.getCurrentPosition(p=>{const h=[p.coords.latitude,p.coords.longitude];kaart.setView(h,17);stip=L.circleMarker(h,{radius:9,color:'#fff',fillColor:'#2477c9',fillOpacity:1}).addTo(kaart);gpsinfo.textContent='Je locatie is gevonden'},()=>gpsinfo.textContent='Geen locatie. Zet locatie aan voor Safari bij Instellingen')}setTimeout(()=>kaart.invalidateSize(),100)}
+function bekijk(i){toon('Sport');scrollTo(0,0);if(!kaart)return;setTimeout(()=>{laag.clearLayers();const l=L.polyline(data.log[i].route,{color:'#fc4c02',weight:6}).addTo(laag);kaart.invalidateSize();kaart.fitBounds(l.getBounds())},1500)}
 function gpsKnop(){if(gps===null){punten=[];km=0;begin=Date.now();let kmTijd=0;laag&&laag.clearLayers();knop.textContent='Stop';gpsinfo.textContent='GPS zoeken...';
 gps=navigator.geolocation.watchPosition(p=>{if(!kaart)return;const n=[p.coords.latitude,p.coords.longitude];stip?stip.setLatLng(n):stip=L.circleMarker(n,{radius:9}).addTo(kaart);kaart.setView(n,17);gpsinfo.textContent='GPS aan, tot '+Math.round(p.coords.accuracy)+' m nauwkeurig';if(p.coords.accuracy>40)return;const t=(Date.now()-begin)/1000,v=punten[punten.length-1];
 if(v){const m=kaart.distance(v.p,n);if(m<5)return;const snel=m/(t-v.t),gem=(km*1000+m)/t,voor=Math.floor(km);km+=m/1000;
 L.polyline([v.p,n],{weight:6,color:snel<gem*.9?'#e12':snel>gem*1.1?'#1a4':'#f80'}).addTo(laag);
 if(Math.floor(km)>voor){const s=Math.round(t-kmTijd),tekst=`${Math.floor(km)} km in ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;kmTijd=t;L.circleMarker(n,{radius:5}).bindTooltip(tekst,{permanent:true}).addTo(laag);speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(tekst),{lang:'nl-NL'}))}}
 punten.push({p:n,t});kaart.setView(n,17);live.textContent=km.toFixed(2)+' km'},()=>alert('Geef Safari toestemming voor je locatie'),{enableHighAccuracy:true})}
-else{if(!confirm('Stoppen en opslaan?'))return;navigator.geolocation.clearWatch(gps);gps=null;knop.textContent='Start';add('training',{sport:'Hardlopen',km:+km.toFixed(2),min:Math.round((Date.now()-begin)/60000)})}}
+else{if(!confirm('Stoppen en opslaan?'))return;navigator.geolocation.clearWatch(gps);gps=null;knop.textContent='Start';add('training',{sport:'Hardlopen',km:+km.toFixed(2),min:Math.round((Date.now()-begin)/60000),route:punten.map(x=>x.p)})}}
 
 toon('Home');
 if(data.start!==nu()){const s=document.createElement('div');s.id='start';s.className='vol';
 s.innerHTML=[['Gevoel',['😫','🙁','😐','🙂','🤩']],['Uren slaap',['5','6','7','8','9','10']],['Spierpijn',['Geen','Beetje','Veel']],['Vandaag',['School','Werk','Stage','Vrij'],1],['Sportplan',['Voetbal','Hardlopen','Padel','Pilates','Rust'],1],['Ga je het doen?',['Zeker','Misschien','Nee']],['Doel van de dag',['Sporten','Gezond eten','Water','Op tijd slapen'],1]].map(([k,o,m])=>`<section><h2>${k}</h2>${keuze(k,o,m)}<small>Swipe omhoog</small></section>`).join('')+'<section><h2>Klaar, Mila! 💗</h2><button class="main" id="verder">Naar mijn app</button></section>';
 document.body.append(s);$('verder').onclick=()=>{data.start=nu();s.remove();opslaan('check-in')}}
+if(!$('start')&&new Date().getHours()>=22&&data.avond!==nu()){const a=document.createElement('div');a.className='vol';
+a.innerHTML='<h2>Hoe was je dag?</h2>'+keuze('Doel gehaald',['Ja','Deels','Nee'])+keuze('Hoogtepunt',['Sport','Vrienden','School of werk','Lekker eten','Rust'])+keuze('Gevoel',['😫','🙁','😐','🙂','🤩'])+'<button class="main" id="welterusten">Opslaan</button>';
+document.body.append(a);$('welterusten').onclick=()=>{data.avond=nu();a.remove();opslaan('avond')}}
 </script>
 </body>
 </html>
